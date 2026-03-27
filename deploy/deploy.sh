@@ -34,17 +34,52 @@ if [ ! -f ".env.local" ]; then
   exit 1
 fi
 
+# ── Ensure Docker is installed ──
+if ! command -v docker &>/dev/null; then
+  echo "==> Docker not found — installing"
+  sudo apt-get update -y
+  sudo apt-get install -y docker.io
+  sudo systemctl enable --now docker
+  sudo usermod -aG docker "$USER"
+  # Re-exec with docker group active so the rest of this script can use it
+  exec sg docker "$0 $*"
+fi
+
 # ── Verify Qdrant is running ──
 echo "==> Checking Qdrant"
-if ! docker ps --format '{{.Names}}' | grep -q '^veeva-qdrant$'; then
+mkdir -p "$HOME/qdrant-data"
+if ! sudo docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^veeva-qdrant$'; then
   echo "Qdrant not running — starting it"
-  docker start veeva-qdrant || docker run -d \
+  sudo docker start veeva-qdrant 2>/dev/null || sudo docker run -d \
     --name veeva-qdrant \
     --restart unless-stopped \
     -p 6333:6333 \
     -v "$HOME/qdrant-data:/qdrant/storage" \
     -m 400m \
     qdrant/qdrant
+fi
+
+# ── Ensure Node.js is installed ──
+if ! command -v node &>/dev/null; then
+  echo "==> Node.js not found — installing Node.js 20"
+  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+  sudo apt-get install -y nodejs
+fi
+
+# ── Ensure PM2 is installed ──
+if ! command -v pm2 &>/dev/null; then
+  echo "==> PM2 not found — installing"
+  sudo npm install -g pm2
+fi
+
+# ── Add swap if missing (needed for Next.js build on t2.micro) ──
+if [ ! -f /swapfile ]; then
+  echo "==> Creating 2 GB swap file"
+  sudo fallocate -l 2G /swapfile
+  sudo chmod 600 /swapfile
+  sudo mkswap /swapfile
+  sudo swapon /swapfile
+  echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 fi
 
 # ── Install dependencies ──
