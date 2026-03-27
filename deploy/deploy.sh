@@ -158,7 +158,7 @@ fi
 
 echo ""
 echo "======================================================"
-echo " Deployed successfully!"
+echo " App Deployed successfully!"
 echo ""
 echo " App URL:   https://$PUBLIC_IP"
 echo "            (browser will warn about self-signed cert"
